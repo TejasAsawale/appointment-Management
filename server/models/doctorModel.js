@@ -1,33 +1,33 @@
-const mongoose = require('mongoose');
-const bcrypt = require('bcryptjs');
+import mongoose from 'mongoose';
+import bcrypt from 'bcryptjs';
 
-// create new Schema for the doctor
-const doctorSchema = mongoose.Schema({
-    name:{type:String, required:true},
-    mobile_no:{type:Number, required:true},
-    address:{type:String, required:true},
-    specialist:{type:String, required:true},
-    email:{type:String, required:true, unique:true},
-    password:{type:String, required:true}
+const doctorSchema = new mongoose.Schema({
+    name: { type: String, required: true },
+    mobile_no: { type: String, required: true }, // Changed to String for consistency
+    address: { type: String, required: true },
+    specialist: { type: String, required: true },
+    email: { type: String, required: true, unique: true },
+    password: { type: String, required: true },
+    
+    // Requirement: Magic Link / Reset Logic for Doctors
+    resetToken: { type: String, default: null },
+    resetTokenExpiry: { type: Date, default: null }
+}, { timestamps: true });
+
+doctorSchema.pre('save', async function(next) {
+    if (!this.isModified('password')) return next();
+    try {
+        const salt = await bcrypt.genSalt(10);
+        this.password = await bcrypt.hash(this.password, salt);
+        next();
+    } catch (error) {
+        next(error);
+    }
 });
 
-// hash password before saving the doctor
-doctorSchema.pre('save', async function(next){
-    const doctor = this;
-    if (doctor.isModified('password')) {
-        try {
-            doctor.password = await bcrypt.hash(doctor.password, 8);
-        } catch (error) {
-            return next(error);
-        }
-    }
-    next();
-})
-
-doctorSchema.methods.comparePassword = async function (password) {
+doctorSchema.methods.comparePassword = async function(password) {
     return await bcrypt.compare(password, this.password);
 };
 
-// export Doctor Model
-const Doctor = mongoose.model('Doctor',doctorSchema);
-module.exports = Doctor;
+const Doctor = mongoose.model('Doctor', doctorSchema);
+export default Doctor;
