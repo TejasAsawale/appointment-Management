@@ -1,10 +1,9 @@
 {
   "name": "appointmentmanagement",
   "version": "1.0.0",
-  "description": "",
+  "type": "module", 
   "main": "server.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
     "start": "nodemon server.js"
   },
   "keywords": [],
@@ -14,12 +13,16 @@
     "axios": "^1.15.2",
     "bcryptjs": "^2.4.3",
     "body-parser": "^1.20.2",
+    "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",
     "dotenv": "^16.6.1",
-    "express": "^4.19.2",
+    "express": "^4.22.1",
+    "express-rate-limit": "^8.4.1",
     "express-validator": "^7.3.2",
     "jsonwebtoken": "^9.0.3",
-    "mongoose": "^8.23.0"
+    "mongoose": "^8.23.1",
+    "nodemailer": "^8.0.7",
+    "redis": "^5.12.1"
   },
   "devDependencies": {
     "nodemon": "^3.1.14"

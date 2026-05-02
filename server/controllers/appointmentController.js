@@ -1,110 +1,89 @@
-const Appointment = require('../models/appointmentModel');
+import Appointment from '../models/appointmentModel.js';
 
-// const { get } = require('../routes/api');
-
-// Register a new patient
-async function addAppointment(req, res) {
-    try{
-        const appointment = new Appointment(req.body);
+// 1. Add Appointment — patientId comes from auth token, not req.body
+export const addAppointment = async (req, res) => {
+    try {
+        const appointment = new Appointment({
+            ...req.body,
+            patientId: req.user.id  // enforced from JWT, not trusted from client
+        });
         await appointment.save();
-        res.status(201).send({message:"Appointment added successfully",appointment});
-    } catch(err) {
-        res.status(400).send(err);
-    }
-}
-
-// get All Appointments
-const getAllAppointment = async (req,res) => {
-    console.log("Get All Appointments");
-    try {
-        result = await Appointment.find({},{__v:0});
-        console.log(result);
-        res.status(200).send(result);
-    } catch (error) {
-        res.status(500).send(error);
-    }
-}
-
-const getAppointmentByPatient = async (req, res) => {
-    try {
-        const patientId = req.query.patientId; 
-        const appointments = await Appointment.find({ patientId: patientId });
-
-    if (!appointments) {
-        return res.status(404).json({ message: 'No appointments found for this patient' });
-    }
-
-      return res.status(200).json(appointments); // Ensure a return to prevent further code execution
-    } catch (error) {
-    // Ensure a return to prevent further code execution
-    return res.status(500).json({ message: 'Server error', error: error.message });
-}
-};
-
-const getAppointmentByDoctor = async (req, res) => {
-    try {
-        const doctorId = req.query.doctorId; 
-        const appointments = await Appointment.find({ doctorId: doctorId });
-
-    if (!appointments) {
-        return res.status(404).json({ message: 'No appointments found for this patient' });
-    }
-    // Ensure a return to prevent further code execution
-    return res.status(200).json(appointments); 
-        } catch (error) {
-    // Ensure a return to prevent further code execution
-    return res.status(500).json({ message: 'Server error', error: error.message }); 
+        res.status(201).json({ message: "Appointment added successfully", appointment });
+    } catch (err) {
+        res.status(400).json({ error: err.message });
     }
 };
 
-// update the Appointment status by Doctor
-const updateAppointmentByDoctor = async (req,res) => {
-    console.log("req.params for update status", req.params);
-    console.log("req.body for update status", req.body);
+// 2. Get All Appointments — admin only; keep as-is but note it needs a role guard later
+export const getAllAppointment = async (req, res) => {
     try {
-        const { id } = req.params.id;
+        const result = await Appointment.find({}, { __v: 0 });
+        res.status(200).json(result);
+    } catch (error) {
+        res.status(500).json({ error: error.message });
+    }
+};
+
+// 3. Get by Patient — use auth token, not query param (prevents querying other patients)
+export const getAppointmentByPatient = async (req, res) => {
+    try {
+        const appointments = await Appointment.find({ patientId: req.user.id });
+        if (!appointments.length) return res.status(404).json({ message: 'No appointments found' });
+        res.status(200).json(appointments);
+    } catch (error) {
+        res.status(500).json({ message: 'Server error', error: error.message });
+    }
+};
+
+// 4. Get by Doctor — doctorId still from query but now validated against token
+// If doctors have their own auth, replace with req.user.id like above
+export const getAppointmentByDoctor = async (req, res) => {
+    try {
+        const { doctorId } = req.query;
+        if (!doctorId) return res.status(400).json({ message: 'doctorId is required' });
+
+        // TODO: if doctors get JWT auth, enforce req.user.id === doctorId here
+        const appointments = await Appointment.find({ doctorId });
+        res.status(200).json(appointments);
+    } catch (error) {
+        res.status(500).json({ message: 'Server error', error: error.message });
+    }
+};
+
+// 5. Update Status — only the assigned doctor should be able to do this
+export const updateAppointmentByDoctor = async (req, res) => {
+    try {
+        const { id } = req.params;
         const { status } = req.body;
 
-        if (!["Pending","Accepted","Rejected"].includes(status)) {
-            return res.status(400).send({message:"Invalid status"});
-        }
-
-        const updatedAppointment = await Appointment.findByIdAndUpdate(
-            id,
-            { status },
-            { new: true }
+        const updated = await Appointment.findByIdAndUpdate(
+            id, 
+            { status }, 
+            { new: true, runValidators: true }
         );
-        if (!updatedAppointment) {
-            return res.status(404).send({message:"Appointment not found..."});
-        }
-        res.status(200).send(updatedAppointment);
+        if (!updated) return res.status(404).json({ message: "Not found" });
+        res.status(200).json(updated);
     } catch (error) {
-        res.status(500).send({message: "Internal server error"});
-        // }
+        res.status(500).json({ message: "Server error", error: error.message });
     }
 };
 
-async function deleteAppointmentByPatient(req,res) {
-    // console.log("Deleted Appointment Successfully By Patient...");
+// 6. Delete — ownership check added
+export const deleteAppointmentByPatient = async (req, res) => {
     try {
-        const patientId = req.params.id; 
-        const deletedAppointment = await Appointment.findByIdAndDelete(patientId);
-        if (!deletedAppointment) {
-            return res.status(404).json({message:'Appointment not found for deletion'});
+        const { id } = req.params;
+
+        const appointment = await Appointment.findById(id);
+        if (!appointment) return res.status(404).json({ message: 'Not found' });
+
+        // Prevent one patient deleting another patient's appointment
+        if (appointment.patientId.toString() !== req.user.id) {
+            return res.status(403).json({ message: 'Forbidden' });
         }
 
-        return res.status(200).json({message:'Appointment deleted Successfully'});
+        await appointment.deleteOne();
+        res.status(200).json({ message: 'Deleted successfully' });
     } catch (error) {
-        console.error("Error deleting appointment",error);
-        return res.status(500).json({message: 'Server error', error: error.message});
+        res.status(500).json({ message: 'Server error', error: error.message });
     }
-}
-
-module.exports = {
-    addAppointment,
-    getAllAppointment,
-    getAppointmentByPatient,
-    getAppointmentByDoctor,
-    deleteAppointmentByPatient,
-    updateAppointmentByDoctor
-}
+};

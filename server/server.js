@@ -1,59 +1,40 @@
-// const express = require('express');
-// const bodyParser = require('body-parser');
-// const routesAPI = require('./routes/api');
-// // const {connectDB} = require('./config/db');
-// require('dotenv').config();
+import express from 'express';
+import cors from 'cors';
+import dotenv from 'dotenv';
+import cookieParser from 'cookie-parser';
+import { connectDB } from './config/db.js';
+import routesAPI from './routes/api.js';
 
-// // Initialize the express app
-// const app = express();
+dotenv.config();
 
-// // Middleware
-// app.use(express.json());
-// app.use(express.urlencoded({extended: true}));
-
-// // Connection to MongoDB
-// const mongoDB = require('./config/db');
-// mongoDB.connectDB();
-
-// // Routes
-// app.use('/api', routesAPI);
-
-// const port = process.env.PORT || 7001;
-
-// // server code
-// app.listen(port, ()=> {
-//     console.log('App listening on port...', +port);
-// });
-
-const express = require('express');
-const cors = require('cors'); // 1. Import CORS
-const routesAPI = require('./routes/api');
-require('dotenv').config();
-
-// Initialize the express app
 const app = express();
 
-// Middleware
-app.use(cors()); // 2. Enable CORS for all routes
+app.use(cors({
+    origin: process.env.FRONTEND_URL || 'http://localhost:5173',
+    credentials: true
+}));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+app.use(cookieParser());
 
-// Connection to MongoDB
-const mongoDB = require('./config/db');
-mongoDB.connectDB();
-
-// Simple Health Check (Optional - helps for initial testing)
 app.get('/', (req, res) => {
-    res.send('Appointment System API is running...');
+    res.send('ZenPoint Appointment System API is running...');
 });
 
-// Routes
 app.use('/api', routesAPI);
 
 const port = process.env.PORT || 7001;
 
-// Server code
-app.listen(port, () => {
-    // Note: Removed the '+' before port to avoid accidental math operations in logs
-    console.log(`Server is running on port ${port}`);
-});
+const startServer = async () => {
+    try {
+        await connectDB();
+        app.listen(port, () => {
+            console.log(`🚀 Server is running on port ${port}`);
+        });
+    } catch (error) {
+        console.error('❌ Failed to connect to MongoDB. Server not started.', error.message);
+        process.exit(1);
+    }
+};
+
+startServer();
